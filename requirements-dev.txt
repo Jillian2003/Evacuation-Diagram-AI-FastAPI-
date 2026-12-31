@@ -1,0 +1,5 @@
+# Development-only security tooling (optional)
+# Install with: pip install -r requirements-dev.txt
+
+bandit==1.8.6
+pip-audit==2.9.0

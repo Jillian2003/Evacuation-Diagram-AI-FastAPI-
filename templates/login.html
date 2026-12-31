@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <div class="mx-auto max-w-md">
+    <div class="mb-6 text-center">
+      <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Protected access</div>
+      <h1 class="mt-2 text-2xl font-semibold tracking-tight text-slate-900">Sign in</h1>
+      <p class="mt-1 text-sm text-slate-600">Use your approved credentials to access analyses and reports.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-bd">
+        {% if error %}
+          <div class="errorbox mb-4">{{ error }}</div>
+        {% endif %}
+
+        <form method="post" action="/login" class="space-y-4">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          {% if next_url %}
+            <input type="hidden" name="next" value="{{ next_url }}" />
+          {% endif %}
+
+          <div>
+            <label class="block text-xs font-medium text-slate-600">Username</label>
+            <input class="input mt-1" name="username" autocomplete="username" required />
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-600">Password</label>
+            <input class="input mt-1" type="password" name="password" autocomplete="current-password" required />
+          </div>
+
+          <button class="btn btn-primary w-full" type="submit">Sign in</button>
+        </form>
+
+        <div class="mt-4 text-xs text-slate-500">
+          Security note: this UI uses session auth + CSRF protection for POST actions.
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}

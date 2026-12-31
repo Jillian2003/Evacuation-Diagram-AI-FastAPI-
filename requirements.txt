@@ -1,0 +1,14 @@
+fastapi==0.129.0
+uvicorn==0.41.0
+python-dotenv==1.2.1
+openai==2.21.0
+jinja2==3.1.6
+python-multipart==0.0.22
+reportlab==4.4.10
+pymupdf==1.27.2
+
+# Auth (password hashing)
+passlib[bcrypt]==1.7.4
+
+# FastAPI/Starlette sessions
+itsdangerous==2.2.0

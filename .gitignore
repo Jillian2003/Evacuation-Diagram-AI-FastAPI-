@@ -1,0 +1,25 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+uploads/
+reports/
+
+# Local history / user data
+analysis_history.json
+
+# Environment variants
+.env.*
+!.env.example
+
+# Logs / caches
+*.log
+audit.log*
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+.vscode/

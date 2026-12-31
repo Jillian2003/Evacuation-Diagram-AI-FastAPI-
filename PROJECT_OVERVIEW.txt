@@ -1,0 +1,170 @@
+Evacuation Diagram AI — Project Overview (simple explanation)
+
+What this project is
+- This is a small web app (built with FastAPI) that helps you review an evacuation map/diagram.
+- You upload an image or PDF of an evacuation map.
+- The app uses an AI “vision” model to check for important safety items (routes, assembly point, ADA routes, etc.).
+- It then turns those results into:
+  - a risk score (0–100)
+  - a compliance percentage (100 – risk score)
+  - a short list of “compliance notes” (worded as suggestions, not legal claims)
+  - a generated PDF report
+- It also saves the analysis so you can view it later from a history page.
+
+Security posture (what makes it “cybersecurity-focused”)
+- Login is required for the UI and all analysis actions.
+- Role-based authorization (RBAC) is enforced:
+  - Roles: admin, analyst, viewer
+  - Sensitive analyses are only visible to the creator (and admins).
+  - Delete / re-run are limited to admins, or analysts for their own entries.
+- Every POST form uses CSRF protection (a token stored in the session).
+- Uploaded files and generated reports are NOT served as public static files.
+  - Access is routed through authenticated endpoints.
+  - Downloads are authorization-bound to a saved history entry (not just “logged in”).
+  - Responses are marked private/no-store to reduce caching leaks.
+- Upload handling is hardened with file-type sniffing, strict size limits, and PDF page limits.
+- Optional malware scanning hook (ClamAV) can block infected uploads.
+- /analyze is rate limited (in-memory sliding window limiter) to reduce abuse.
+- Re-analyze is also rate limited to reduce automation/abuse.
+- Security headers + host protections are enabled (CSP, frame-ancestors, nosniff, referrer policy, etc.).
+- Audit logging records security-relevant events (logins, denied access, uploads, downloads, deletes, re-runs).
+
+How it works (end-to-end)
+1) You open the website
+  - If you are not logged in, you are redirected to /login.
+  - The UI is served from HTML templates in the templates/ folder.
+  - After login, the home page shows past analyses saved in analysis_history.json.
+
+2) Authentication + session
+  - Login uses a session cookie (Starlette SessionMiddleware).
+  - Credentials are configured via environment variables (typically from a local .env file):
+    - Multi-user mode (recommended for RBAC demos): APP_USERS_JSON
+      - Each user has a bcrypt password hash and roles list.
+    - Legacy single-user mode (backward compatible):
+      - APP_USERNAME
+      - APP_PASSWORD (dev-only plaintext) OR APP_PASSWORD_HASH (recommended)
+      - APP_USER_ROLES (defaults to admin)
+    - SESSION_SECRET_KEY (required)
+
+3) CSRF protection
+  - For every POST, the UI includes a hidden csrf_token field.
+  - The server validates the token against the one stored in the session.
+
+4) You start a new analysis
+   - You go to /new and fill out a small form (title, category, notes, etc.).
+
+5) You upload a file (image or PDF)
+  - The upload is handled by the POST /analyze route.
+  - The uploaded file is saved into uploads/ using safer handling:
+    - max upload bytes
+    - file signature sniffing (rejects unexpected types)
+    - safe paths (prevents path traversal)
+    - optional malware scan hook (ClamAV) if enabled
+
+6) If you uploaded a PDF
+  - The app enforces a PDF page limit.
+  - The app converts the first page of the PDF into a PNG image.
+  - That conversion uses PyMuPDF (fitz).
+
+7) AI vision checklist step
+   - The app calls OpenAI vision (model: gpt-4o) and asks for ONLY JSON.
+   - The JSON is a simple checklist where each item is one of:
+     - "present"   (clearly visible)
+     - "uncertain" (maybe there, but not clear)
+     - "missing"   (not shown)
+
+   Checklist items include:
+   - primary_routes, assembly_point, ada_routes
+   - fire_extinguishers, fire_alarms
+   - first_aid, aed
+   - hazmat_areas, legend, minor_labeling
+
+8) Compliance notes step
+   - Based on what is missing, the app generates plain-language notes.
+   - These notes reference common standards (OSHA / NFPA / ADA), but the wording stays non-legalistic.
+
+9) Risk scoring step
+   - The app assigns a weight to each checklist item.
+   - Missing items add the full weight as a penalty.
+   - “Uncertain” items add 40% of the weight as a penalty.
+   - The total penalty is normalized to a 0–100 risk score.
+   - Building category slightly adjusts weights:
+     - residential: assembly point weight +1
+     - academic: ADA routes weight +1
+
+10) PDF report generation
+   - The app generates a PDF report in reports/ using ReportLab.
+   - The PDF includes a summary, risk score, and a ranked list of issues.
+
+11) Saving results + history
+   - The results are saved to analysis_history.json (newest first).
+   - Each saved entry includes ownership + sensitivity metadata:
+     - created_by (username)
+     - sensitive (true/false)
+   - You can reopen an analysis at /history/{id}.
+   - The app also supports:
+     - deleting a history entry
+     - re-analyzing a previous upload
+
+Where the “main logic” lives
+- app/main.py
+  - FastAPI routes (web pages + /analyze upload endpoint)
+  - Saves uploads, triggers analysis, stores history, serves reports/uploads
+
+- app/vision.py
+  - Calls OpenAI Vision and forces a JSON-only response
+  - Handles retry logic for temporary API/network errors
+  - Raises a clear error if the API key is missing/invalid
+
+- app/risk_engine.py
+  - Converts checklist results into a normalized risk score and risk level
+
+- app/compliance_engine.py
+  - Produces human-readable “deficiency” notes based on missing elements
+
+- app/pdf_generator.py
+  - Creates a PDF report and returns its download URL path
+
+- app/history_store.py
+  - Reads/writes analysis_history.json safely (atomic writes + a lock)
+
+Folders you’ll see in the project
+- templates/
+  - HTML templates for the UI pages
+
+- uploads/
+  - Saved uploaded files and converted PNGs
+  - These files are served via an authenticated route (not public static hosting)
+
+- reports/
+  - Generated PDF reports
+  - These files are served via an authenticated route (not public static hosting)
+
+- analysis_history.json
+  - The saved analysis history (a JSON list of entries)
+
+- audit.log
+  - Rotating JSON-lines audit log (security events). This is runtime data.
+
+Important repo hygiene
+- Runtime artifacts and secrets are intentionally excluded from git:
+  - .env (secrets)
+  - uploads/, reports/ (generated/private files)
+  - analysis_history.json (local history)
+  - audit.log* (audit logs)
+
+How to run it (quick reminder)
+- Install dependencies from requirements.txt
+- Create a .env file with (minimum working example):
+  OPENAI_API_KEY=your_key_here
+  APP_USERNAME=admin
+  APP_PASSWORD=change_me
+  SESSION_SECRET_KEY=replace_with_a_long_random_value
+- Run the server (Windows):
+  .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+- Open:
+  http://127.0.0.1:8000/  (you will be redirected to /login)
+
+Important note
+- This is a research/assistant tool. It does NOT guarantee code compliance.
+  Treat the results as a starting point, then verify with a qualified safety professional.

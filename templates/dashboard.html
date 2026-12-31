@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Life-Safety Compliance Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style type="text/tailwindcss">
+    @layer base {
+      html {
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji",
+          "Segoe UI Emoji";
+      }
+
+      :focus-visible {
+        outline: none;
+      }
+    }
+
+    @layer components {
+      .card {
+        @apply bg-white border border-slate-200 rounded-xl shadow-sm;
+      }
+
+      .card-muted {
+        @apply bg-slate-50 border border-slate-200 rounded-xl;
+      }
+
+      .card-title {
+        @apply text-base font-semibold text-slate-900;
+      }
+
+      .section-bar {
+        @apply flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 bg-white;
+      }
+
+      .section-kicker {
+        @apply text-sm font-semibold text-slate-900;
+      }
+
+      .section-sub {
+        @apply text-xs text-slate-500;
+      }
+
+      .card-kicker {
+        @apply text-xs font-semibold uppercase tracking-wide text-slate-500;
+      }
+
+      .btn {
+        @apply inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium border transition-colors;
+        @apply focus:outline-none focus:ring-2 focus:ring-offset-2;
+      }
+
+      .btn-primary {
+        @apply border-transparent bg-indigo-600 text-white hover:bg-indigo-700 focus:ring-indigo-500;
+      }
+
+      .btn-secondary {
+        @apply border-slate-300 bg-white text-slate-700 hover:bg-slate-50 focus:ring-indigo-500;
+      }
+
+      .btn-ghost {
+        @apply border-transparent bg-transparent text-slate-700 hover:bg-slate-100 focus:ring-indigo-500;
+      }
+
+      .btn-danger {
+        @apply border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100 focus:ring-rose-500;
+      }
+
+      .chip {
+        @apply inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium ring-1 ring-slate-200;
+        @apply bg-white text-slate-700 hover:bg-slate-50;
+        @apply focus-within:ring-2 focus-within:ring-indigo-500;
+      }
+
+      .chip-on {
+        @apply bg-indigo-50 text-indigo-900 ring-indigo-200;
+      }
+
+      .severity-dot {
+        @apply h-2 w-2 rounded-full;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 min-h-screen lg:h-screen lg:overflow-hidden flex flex-col">
+  <!-- Top Bar -->
+  <header class="h-14 bg-white border-b border-slate-200 px-4 flex items-center justify-between">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="text-base font-semibold text-slate-900 whitespace-nowrap">Life-Safety Compliance Dashboard</div>
+      <div class="hidden sm:block h-6 w-px bg-slate-200"></div>
+      <div class="min-w-0">
+        <label class="sr-only" for="campus_name">Campus name</label>
+        <input id="campus_name" name="place_name" form="analyzeForm" type="text" required
+          value="{{ place_name_default or 'Sample Campus Dataset' }}"
+          class="w-56 max-w-[50vw] rounded-md border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm"
+          placeholder="Campus name" />
+      </div>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <div class="hidden md:block">
+        <label class="sr-only" for="category">Building category</label>
+        <select id="category" name="category" form="analyzeForm" required
+          class="rounded-md border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm">
+          {% for opt in categories|default([]) %}
+            <option value="{{ opt.value }}" {% if category == opt.value %}selected{% endif %}>{{ opt.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <input id="file" name="file" form="analyzeForm" type="file" accept="image/*" required class="hidden" />
+        <button id="uploadBtn" type="button" class="btn btn-secondary">
+          Upload
+        </button>
+      </div>
+
+      <div>
+        {% if pdf_path %}
+          <a href="{{ pdf_path }}" target="_blank" class="btn btn-primary">
+            Generate PDF report
+          </a>
+        {% else %}
+          <button type="button" disabled
+            class="inline-flex items-center px-3 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-indigo-300 cursor-not-allowed">
+            Generate PDF report
+          </button>
+        {% endif %}
+      </div>
+
+      <div>
+        <a href="/reset" class="btn btn-secondary">
+          Start New Analysis
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main layout -->
+  <main class="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden">
+    <div class="h-full p-4 lg:p-6">
+      <div class="grid grid-cols-1 lg:grid-cols-[22rem_minmax(0,1fr)] gap-4 h-full min-h-0">
+    <!-- Left Pane -->
+    <aside class="card order-1 min-h-0 overflow-hidden">
+      <div class="h-full p-4 space-y-4 overflow-y-auto">
+        <div class="card-muted p-4">
+          <div class="card-kicker">Category filter</div>
+          <label class="sr-only" for="sidebarCategory">Category filter</label>
+          <select id="sidebarCategory"
+            class="mt-2 w-full rounded-md border-slate-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm">
+            <option value="all">All</option>
+            {% for opt in categories|default([]) %}
+              <option value="{{ opt.value }}">{{ opt.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="card-muted p-4">
+          <div class="flex items-center justify-between gap-2">
+            <div class="card-kicker">Building list</div>
+            <div class="text-xs text-slate-400">{{ (buildings|length) if buildings else 0 }}</div>
+          </div>
+          <div id="buildingList" class="mt-3 space-y-2">
+            {% for b in buildings|default([]) %}
+              <button type="button"
+                class="building-item w-full text-left rounded-lg px-3 py-3 text-sm bg-white border border-slate-200 border-l-4 border-l-transparent hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                data-building="{{ b.name }}"
+                data-category="{{ b.category }}">
+                <div class="font-medium text-slate-900 truncate">{{ b.name }}</div>
+                <div class="text-xs text-slate-500">{{ b.category_label }}</div>
+              </button>
+            {% endfor %}
+          </div>
+        </div>
+
+        <form id="analyzeForm" action="/analyze" method="post" enctype="multipart/form-data" class="card-muted p-4">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input id="building_name" name="building_name" type="hidden" value="{{ building_name or '' }}" />
+          <input id="floor" name="floor" type="hidden" value="{{ floor or '' }}" />
+
+          <button id="analyzeBtn" type="submit" class="w-full btn btn-primary">
+            Analyze
+          </button>
+
+          <div id="loadingRow" class="hidden mt-3 text-sm text-slate-600">
+            <span class="inline-flex items-center gap-2">
+              <span class="h-4 w-4 border-2 border-slate-300 border-t-indigo-600 rounded-full animate-spin"></span>
+              Analyzing…
+            </span>
+          </div>
+
+          <div id="fileMeta" class="mt-3 text-xs text-slate-500"></div>
+
+          {% if error %}
+            <div class="mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+              {{ error }}
+            </div>
+          {% endif %}
+
+          <div id="buildingError" class="hidden mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+            Select a building from the list first.
+          </div>
+        </form>
+
+        <div class="card-muted p-4">
+          <div class="flex items-center justify-between">
+            <div class="card-kicker">Analysis history</div>
+            <div class="text-xs text-slate-400">{{ (history|length) if history else 0 }}</div>
+          </div>
+
+          <div class="mt-3 space-y-2">
+            {% if history %}
+              {% for h in history %}
+                <div class="rounded-lg bg-white border border-slate-200 px-3 py-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <a href="/history/{{ h.id }}" class="text-sm font-semibold text-slate-900 hover:underline truncate">
+                      {{ h.building_name }}
+                    </a>
+                    <span class="text-xs text-slate-600 whitespace-nowrap">{{ h.risk_score }} – {{ h.risk_level|title }}</span>
+                  </div>
+                  <div class="mt-1 flex items-center justify-between gap-2 text-xs text-slate-500">
+                    <span class="truncate">{{ h.timestamp }}</span>
+                    <span class="truncate">{{ h.category|replace('_',' ')|title }}</span>
+                  </div>
+                  <div class="mt-2 flex items-center gap-2">
+                    <a href="/history/{{ h.id }}" class="btn btn-secondary px-2.5 py-1.5 text-xs">
+                      <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4">
+                        <path d="M3 10a7 7 0 1112.83 3.9l.62 2.48a.75.75 0 01-1.06.86l-2.24-1.12A7 7 0 013 10zm7-4a.75.75 0 00-.75.75v3.25H6.75a.75.75 0 000 1.5h3.25V14a.75.75 0 001.5 0v-3.25h3.25a.75.75 0 000-1.5H11.5V6.75A.75.75 0 0010 6z" />
+                      </svg>
+                      Open
+                    </a>
+                    <form action="/history/{{ h.id }}/delete" method="post" class="ml-auto">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                      <button type="submit" class="btn btn-danger px-2.5 py-1.5 text-xs">
+                        <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4">
+                          <path fill-rule="evenodd" d="M8.75 2.5A.75.75 0 019.5 1.75h1a.75.75 0 01.75.75V3h4.5a.75.75 0 010 1.5h-.79l-.62 10.15A2.25 2.25 0 0112.09 16.75H7.91a2.25 2.25 0 01-2.25-2.1L5.04 4.5h-.79a.75.75 0 010-1.5h4.5v-.5zm-2.2 2l.6 10.05a.75.75 0 00.75.7h4.18a.75.75 0 00.75-.7l.6-10.05H6.55z" clip-rule="evenodd" />
+                        </svg>
+                        Delete
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              {% endfor %}
+            {% else %}
+              <div class="text-xs text-slate-500">No saved analyses yet.</div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Pane: Current analysis story -->
+    <section class="order-2 min-h-0 overflow-hidden">
+      <div class="h-full min-h-0 overflow-y-auto lg:pr-1 space-y-4">
+
+        <!-- 1. Map & overlays -->
+        <div class="card overflow-hidden">
+          <div class="section-bar">
+            <div>
+              <div class="section-kicker">1. Map & overlays</div>
+              <div class="section-sub">Upload or select a map image to analyze.</div>
+            </div>
+          </div>
+
+          <div class="bg-slate-50 p-4 lg:p-6">
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 lg:p-5">
+              <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div class="min-w-0">
+                  <div class="card-title">
+                    Evacuation diagram{% if building_name %} — {{ building_name }}{% endif %}
+                  </div>
+                  <div class="mt-1 text-xs text-slate-500 truncate">
+                    {% if place_name and building_name %}
+                      {{ place_name }}{% if floor %} — {{ floor }}{% endif %}
+                    {% else %}
+                      Select a building and upload a map image.
+                    {% endif %}
+                  </div>
+                </div>
+
+                <div class="flex flex-col gap-2">
+                  <div class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Overlays:</div>
+                  <div class="flex flex-wrap gap-2" id="overlayToggles">
+                    <label class="chip" id="chipExits">
+                      <input id="ovExits" type="checkbox" class="sr-only" />
+                      <span>Exits</span>
+                    </label>
+                    <label class="chip" id="chipAda">
+                      <input id="ovAda" type="checkbox" class="sr-only" />
+                      <span>ADA routes</span>
+                    </label>
+                    <label class="chip" id="chipFire">
+                      <input id="ovFire" type="checkbox" class="sr-only" />
+                      <span>Fire equipment</span>
+                    </label>
+                    <label class="chip" id="chipMissing">
+                      <input id="ovMissing" type="checkbox" class="sr-only" />
+                      <span>Missing elements</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Overlay state badges (NOT on top of the image) -->
+              <div id="overlayLayer" class="hidden mt-4">
+                <div class="flex flex-wrap gap-2">
+                  <div id="tagExits" class="hidden inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-indigo-600 text-white shadow-sm">
+                    <span class="severity-dot bg-white"></span>
+                    Exits
+                  </div>
+                  <div id="tagAda" class="hidden inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-600 text-white shadow-sm">
+                    <span class="severity-dot bg-white"></span>
+                    ADA routes
+                  </div>
+                  <div id="tagFire" class="hidden inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-600 text-white shadow-sm">
+                    <span class="severity-dot bg-white"></span>
+                    Fire equipment
+                  </div>
+                  <div id="tagMissing" class="hidden inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-rose-600 text-white shadow-sm">
+                    <span class="severity-dot bg-white"></span>
+                    Missing elements
+                  </div>
+                </div>
+              </div>
+
+              <div class="mt-4">
+                <div id="mapShell" class="card-muted p-5">
+                  {% if image_url %}
+                    <div class="bg-white rounded-lg ring-1 ring-slate-200 p-4">
+                      <img id="mapImg" src="{{ image_url }}" alt="Uploaded evacuation map" class="w-full max-h-[44rem] object-contain" />
+                    </div>
+                  {% else %}
+                    <div class="aspect-[4/3] min-h-[20rem] flex items-center justify-center text-sm text-slate-500">
+                      No map uploaded yet.
+                    </div>
+                  {% endif %}
+                </div>
+
+                <div class="mt-3 text-xs text-slate-500">
+                  Overlays are display toggles (not spatial annotations).
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Risk score & compliance -->
+        <div class="card overflow-hidden">
+          <div class="section-bar">
+            <div>
+              <div class="section-kicker">2. Risk score & compliance</div>
+              <div class="section-sub">Understand the score before drilling into issues.</div>
+            </div>
+          </div>
+
+          <div class="p-4 lg:p-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="card-muted p-4">
+                <div class="card-kicker">Risk score (0 = low, 100 = high risk)</div>
+                <div class="mt-3 flex items-center gap-4">
+                  <div class="relative w-28 h-28 shrink-0">
+                    <svg viewBox="0 0 120 120" class="w-28 h-28">
+                      <circle cx="60" cy="60" r="48" fill="none" stroke="#e2e8f0" stroke-width="10" />
+                      <circle id="riskRing" cx="60" cy="60" r="48" fill="none" stroke="#4f46e5" stroke-width="10"
+                        stroke-linecap="round" transform="rotate(-90 60 60)" stroke-dasharray="301.59" stroke-dashoffset="301.59" />
+                    </svg>
+                    <div class="absolute inset-0 flex items-center justify-center">
+                      <div class="text-center leading-tight" id="riskScoreText" data-score="{{ risk.risk_score if risk else 0 }}">
+                        <div class="text-2xl font-semibold text-slate-900">{{ risk.risk_score if risk else 0 }}</div>
+                        <div class="text-xs font-semibold text-slate-700">{{ risk.risk_level if risk else '—' }}</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-sm text-slate-700">Normalized penalty score (0–100).</div>
+                    {% if loaded_entry_id %}
+                      <div class="mt-2 text-xs text-slate-500 truncate">Session: {{ loaded_entry_id }}</div>
+                    {% endif %}
+                    <button id="whyBtn" type="button" class="mt-3 btn btn-ghost px-0 py-0 text-sm text-indigo-700 hover:bg-transparent focus:ring-0">
+                      Why is this {{ risk.risk_level if risk else 'level' }}?
+                    </button>
+                  </div>
+                </div>
+
+                <div id="whyPanel" class="hidden mt-4 text-sm text-slate-700">
+                  <div class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Thresholds</div>
+                  <div class="mt-2 grid grid-cols-2 gap-2 text-xs">
+                    <div class="rounded bg-white px-2 py-1">0–20 LOW</div>
+                    <div class="rounded bg-white px-2 py-1">21–40 MODERATE</div>
+                    <div class="rounded bg-white px-2 py-1">41–60 ELEVATED</div>
+                    <div class="rounded bg-white px-2 py-1">61–80 HIGH</div>
+                    <div class="rounded bg-white px-2 py-1 col-span-2">81–100 CRITICAL</div>
+                  </div>
+
+                  <div class="mt-4 text-xs font-semibold text-slate-500 uppercase tracking-wide">How it’s computed</div>
+                  <div class="mt-2 text-xs text-slate-600">
+                    Risk score is the total weighted penalty (missing = 100% weight, uncertain = 40% weight) normalized by the maximum possible score for this category, scaled to 0–100.
+                  </div>
+
+                  <div class="mt-3 text-xs">
+                    <div>Current score: <span class="font-semibold">{{ risk.risk_score if risk else 0 }}</span> →
+                      <span class="font-semibold">{{ risk.risk_level if risk else '—' }}</span>
+                    </div>
+                    {% if risk and risk.penalty_breakdown %}
+                      <div class="mt-2">Top penalties:</div>
+                      <ul class="mt-1 space-y-1">
+                        {% for key, value in risk.penalty_breakdown.items() %}
+                          {% if loop.index <= 3 %}
+                            <li class="flex items-center justify-between rounded bg-white px-2 py-1">
+                              <span>{{ key.replace('_',' ')|title }}</span>
+                              <span class="text-slate-500">{{ value }}</span>
+                            </li>
+                          {% endif %}
+                        {% endfor %}
+                      </ul>
+                    {% endif %}
+                  </div>
+                </div>
+              </div>
+
+              <div class="card-muted p-4">
+                <div class="card-kicker">Compliance with checklist</div>
+                <div class="mt-3 flex items-center justify-between">
+                  <div class="text-sm font-medium text-slate-900">Diagram compliance</div>
+                  <div class="text-sm text-slate-700">{{ compliance_percent if compliance_percent is not none else 0 }}%</div>
+                </div>
+                <div class="mt-3 h-2.5 w-full bg-slate-200 rounded-full" aria-hidden="true">
+                  <div id="complianceBar" class="h-2.5 rounded-full" data-percent="{{ compliance_percent if compliance_percent is not none else 0 }}" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Top priority issues -->
+        <div class="card overflow-hidden">
+          <div class="section-bar">
+            <div>
+              <div class="section-kicker">3. Top priority issues</div>
+              <div class="section-sub">Highest impact items first.</div>
+            </div>
+          </div>
+
+          <div class="p-4 lg:p-6">
+            <ul class="text-sm text-slate-800 space-y-2">
+              {% if risk and risk.priority_ranking %}
+                {% for item in risk.priority_ranking[:5] %}
+                  {% set impact = (risk.penalty_breakdown.get(item.element) if risk.penalty_breakdown else item.weight) %}
+                  {% if impact >= 4 %}
+                    {% set sev_label = 'High' %}
+                    {% set sev_dot = 'bg-rose-600' %}
+                  {% elif impact >= 2 %}
+                    {% set sev_label = 'Medium' %}
+                    {% set sev_dot = 'bg-amber-600' %}
+                  {% else %}
+                    {% set sev_label = 'Low' %}
+                    {% set sev_dot = 'bg-slate-400' %}
+                  {% endif %}
+
+                  <li class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-3 flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-2">
+                        <span class="severity-dot {{ sev_dot }}" aria-hidden="true"></span>
+                        <span class="text-xs font-semibold text-slate-600">{{ sev_label }}</span>
+                      </div>
+                      <div class="mt-1 font-semibold text-slate-900 truncate">{{ item.element.replace('_',' ')|title }}</div>
+                    </div>
+                    <div class="text-right shrink-0">
+                      <div class="text-xs text-slate-500">Impact</div>
+                      <div class="font-semibold text-slate-900">{{ impact }} pts</div>
+                    </div>
+                  </li>
+                {% endfor %}
+              {% else %}
+                <li class="text-slate-500">—</li>
+              {% endif %}
+            </ul>
+          </div>
+        </div>
+
+        <!-- 4. Detailed breakdown -->
+        <div class="card overflow-hidden">
+          <div class="section-bar">
+            <div>
+              <div class="section-kicker">4. Detailed breakdown</div>
+              <div class="section-sub">Tabs live only here.</div>
+            </div>
+          </div>
+
+          <div class="p-4 lg:p-6">
+            <div class="flex items-center gap-2 border-b border-slate-200">
+              <button type="button" class="tab-btn px-3 py-2 text-sm font-medium text-slate-700 border-b-2 border-transparent" data-tab="overview">Overview</button>
+              <button type="button" class="tab-btn px-3 py-2 text-sm font-medium text-slate-700 border-b-2 border-transparent" data-tab="missing">Missing Items</button>
+              <button type="button" class="tab-btn px-3 py-2 text-sm font-medium text-slate-700 border-b-2 border-transparent" data-tab="regs">Regulations</button>
+              <button type="button" class="tab-btn px-3 py-2 text-sm font-medium text-slate-700 border-b-2 border-transparent" data-tab="breakdown">Full Risk Breakdown</button>
+            </div>
+
+            <div class="pt-4">
+              <section id="tab-overview" class="tab-panel">
+                <div class="card-muted p-4">
+                  <div class="card-title">Summary</div>
+                  <ul class="mt-3 text-sm text-slate-700 space-y-2 list-disc pl-5">
+                    <li>Risk score: <span class="font-semibold">{{ risk.risk_score if risk else 0 }}</span> (<span class="font-semibold">{{ risk.risk_level if risk else '—' }}</span>)</li>
+                    <li>Compliance: <span class="font-semibold">{{ compliance_percent if compliance_percent is not none else 0 }}%</span></li>
+                    <li>Missing checklist items: <span class="font-semibold">{{ (missing_items|length) if missing_items else 0 }}</span></li>
+                  </ul>
+                  <div class="mt-4">
+                    <div class="text-sm font-semibold text-slate-900">Research notes</div>
+                    <ul class="mt-2 text-sm text-slate-700 space-y-2">
+                      {% if deficiencies %}
+                        {% for note in deficiencies %}
+                          <li>{{ note }}</li>
+                        {% endfor %}
+                      {% else %}
+                        <li class="text-slate-500">Run an analysis to generate compliance notes.</li>
+                      {% endif %}
+                    </ul>
+                  </div>
+                </div>
+              </section>
+
+              <section id="tab-missing" class="tab-panel hidden">
+                <div class="card-muted p-4">
+                  <div class="card-title">Missing checklist items</div>
+                  <ul class="mt-3 text-sm text-slate-700 space-y-2">
+                    {% if missing_items %}
+                      {% for name in missing_items %}
+                        <li class="px-2 py-1 rounded bg-white">{{ name.replace('_',' ')|title }}</li>
+                      {% endfor %}
+                    {% else %}
+                      <li class="text-slate-500">—</li>
+                    {% endif %}
+                  </ul>
+                </div>
+              </section>
+
+              <section id="tab-regs" class="tab-panel hidden">
+                <div class="card-muted p-4">
+                  <div class="card-title">Regulation references</div>
+                  <ul class="mt-3 text-sm text-slate-700 space-y-2">
+                    <li class="px-2 py-1 rounded bg-white">OSHA 29 CFR 1910.38</li>
+                    <li class="px-2 py-1 rounded bg-white">NFPA 101 Life Safety Code</li>
+                    <li class="px-2 py-1 rounded bg-white">ADA Standards for Accessible Design</li>
+                  </ul>
+                </div>
+              </section>
+
+              <section id="tab-breakdown" class="tab-panel hidden">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div class="card-muted p-4">
+                    <div class="card-title">Priority ranking</div>
+                    <ul class="mt-3 text-sm text-slate-700 space-y-2">
+                      {% if risk and risk.priority_ranking %}
+                        {% for item in risk.priority_ranking %}
+                          <li class="px-2 py-1 rounded bg-white flex items-center justify-between">
+                            <span>{{ item.element.replace('_',' ')|title }}</span>
+                            <span class="text-slate-500">{{ item.weight }}</span>
+                          </li>
+                        {% endfor %}
+                      {% else %}
+                        <li class="text-slate-500">—</li>
+                      {% endif %}
+                    </ul>
+                  </div>
+
+                  <div class="card-muted p-4">
+                    <div class="card-title">Penalty breakdown</div>
+                    <ul class="mt-3 text-sm text-slate-700 space-y-2">
+                      {% if risk and risk.penalty_breakdown %}
+                        {% for key, value in risk.penalty_breakdown.items() %}
+                          <li class="px-2 py-1 rounded bg-white flex items-center justify-between">
+                            <span>{{ key.replace('_',' ')|title }}</span>
+                            <span class="text-slate-500">{{ value }}</span>
+                          </li>
+                        {% endfor %}
+                      {% else %}
+                        <li class="text-slate-500">—</li>
+                      {% endif %}
+                    </ul>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="border-t border-slate-200 bg-white px-6 py-3 text-xs text-slate-600">
+    This platform is a research prototype using publicly available evacuation maps for demonstration purposes. It does not represent official institutional compliance.
+  </footer>
+
+  <script>
+    const buildings = Array.from(document.querySelectorAll('.building-item'));
+    const buildingNameInput = document.getElementById('building_name');
+    const categorySelect = document.getElementById('category');
+    const sidebarCategory = document.getElementById('sidebarCategory');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const fileInput = document.getElementById('file');
+    const fileMeta = document.getElementById('fileMeta');
+
+    const analyzeForm = document.getElementById('analyzeForm');
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    const loadingRow = document.getElementById('loadingRow');
+    const buildingError = document.getElementById('buildingError');
+
+    const overlayLayer = document.getElementById('overlayLayer');
+    const ovExits = document.getElementById('ovExits');
+    const ovAda = document.getElementById('ovAda');
+    const ovFire = document.getElementById('ovFire');
+    const ovMissing = document.getElementById('ovMissing');
+
+    const tagExits = document.getElementById('tagExits');
+    const tagAda = document.getElementById('tagAda');
+    const tagFire = document.getElementById('tagFire');
+    const tagMissing = document.getElementById('tagMissing');
+
+    const mapShell = document.getElementById('mapShell');
+
+    const chipExits = document.getElementById('chipExits');
+    const chipAda = document.getElementById('chipAda');
+    const chipFire = document.getElementById('chipFire');
+    const chipMissing = document.getElementById('chipMissing');
+
+    const tabButtons = Array.from(document.querySelectorAll('.tab-btn'));
+    const tabPanels = {
+      overview: document.getElementById('tab-overview'),
+      missing: document.getElementById('tab-missing'),
+      regs: document.getElementById('tab-regs'),
+      breakdown: document.getElementById('tab-breakdown'),
+    };
+
+    function setSelectedBuilding(btn) {
+      buildings.forEach(b => {
+        b.classList.remove('bg-indigo-50', 'border-indigo-200', 'border-l-indigo-600');
+        b.classList.add('bg-white');
+      });
+      btn.classList.remove('bg-white');
+      btn.classList.add('bg-indigo-50', 'border-indigo-200', 'border-l-indigo-600');
+      buildingNameInput.value = btn.dataset.building || '';
+
+      const bCat = btn.dataset.category;
+      if (bCat && categorySelect) {
+        categorySelect.value = bCat;
+      }
+    }
+
+    buildings.forEach(btn => btn.addEventListener('click', () => setSelectedBuilding(btn)));
+
+    function filterBuildings() {
+      const chosen = sidebarCategory.value;
+      buildings.forEach(btn => {
+        const cat = btn.dataset.category;
+        const show = chosen === 'all' || cat === chosen;
+        btn.classList.toggle('hidden', !show);
+      });
+    }
+
+    if (sidebarCategory) sidebarCategory.addEventListener('change', filterBuildings);
+
+    if (uploadBtn) uploadBtn.addEventListener('click', () => fileInput.click());
+
+    if (fileInput) {
+      fileInput.addEventListener('change', () => {
+        const f = fileInput.files && fileInput.files[0];
+        if (!f) {
+          fileMeta.textContent = '';
+          return;
+        }
+        const sizeMb = (f.size / (1024 * 1024)).toFixed(2);
+        fileMeta.textContent = `Selected file: ${f.name} (${sizeMb} MB)`;
+      });
+    }
+
+    if (analyzeForm) {
+      analyzeForm.addEventListener('submit', (e) => {
+        if (buildingError) buildingError.classList.add('hidden');
+        if (!buildingNameInput.value) {
+          e.preventDefault();
+          if (buildingError) buildingError.classList.remove('hidden');
+          return;
+        }
+        analyzeBtn.disabled = true;
+        analyzeBtn.classList.add('bg-indigo-300', 'cursor-not-allowed');
+        analyzeBtn.classList.remove('bg-indigo-600', 'hover:bg-indigo-700');
+        if (loadingRow) loadingRow.classList.remove('hidden');
+      });
+    }
+
+    function refreshOverlays() {
+      const any = ovExits.checked || ovAda.checked || ovFire.checked || ovMissing.checked;
+      overlayLayer.classList.toggle('hidden', !any);
+      tagExits.classList.toggle('hidden', !ovExits.checked);
+      tagAda.classList.toggle('hidden', !ovAda.checked);
+      tagFire.classList.toggle('hidden', !ovFire.checked);
+      tagMissing.classList.toggle('hidden', !ovMissing.checked);
+
+      if (chipExits) chipExits.classList.toggle('chip-on', ovExits.checked);
+      if (chipAda) chipAda.classList.toggle('chip-on', ovAda.checked);
+      if (chipFire) chipFire.classList.toggle('chip-on', ovFire.checked);
+      if (chipMissing) chipMissing.classList.toggle('chip-on', ovMissing.checked);
+
+      if (mapShell) {
+        mapShell.classList.toggle('ring-2', any);
+        mapShell.classList.toggle('ring-indigo-200', any);
+      }
+    }
+
+    [ovExits, ovAda, ovFire, ovMissing].forEach(cb => cb.addEventListener('change', refreshOverlays));
+    refreshOverlays();
+
+    const complianceBar = document.getElementById('complianceBar');
+    if (complianceBar) {
+      const pct = Number(complianceBar.dataset.percent || '0');
+      const clamped = Math.max(0, Math.min(100, pct));
+      complianceBar.style.width = `${clamped}%`;
+
+      // Compliance is "higher is better".
+      if (clamped >= 80) {
+        complianceBar.style.backgroundColor = '#16a34a';
+      } else if (clamped >= 60) {
+        complianceBar.style.backgroundColor = '#d97706';
+      } else if (clamped >= 40) {
+        complianceBar.style.backgroundColor = '#ea580c';
+      } else {
+        complianceBar.style.backgroundColor = '#dc2626';
+      }
+    }
+
+    const riskRing = document.getElementById('riskRing');
+    const riskScoreText = document.getElementById('riskScoreText');
+    if (riskRing && riskScoreText) {
+      const score = Number(riskScoreText.dataset.score || '0');
+      const clamped = Math.max(0, Math.min(100, score));
+      const circumference = 301.59;
+      const offset = circumference - (clamped / 100) * circumference;
+      riskRing.style.strokeDashoffset = String(offset);
+
+      if (clamped <= 20) {
+        riskRing.style.stroke = '#16a34a';
+      } else if (clamped <= 40) {
+        riskRing.style.stroke = '#d97706';
+      } else if (clamped <= 60) {
+        riskRing.style.stroke = '#ea580c';
+      } else {
+        riskRing.style.stroke = '#dc2626';
+      }
+    }
+
+    const whyBtn = document.getElementById('whyBtn');
+    const whyPanel = document.getElementById('whyPanel');
+    if (whyBtn && whyPanel) {
+      whyBtn.addEventListener('click', () => whyPanel.classList.toggle('hidden'));
+    }
+
+    function activateTab(tabKey) {
+      tabButtons.forEach(btn => {
+        const isActive = (btn.dataset.tab === tabKey);
+        btn.classList.toggle('text-slate-900', isActive);
+        btn.classList.toggle('border-indigo-600', isActive);
+        btn.classList.toggle('text-slate-600', !isActive);
+      });
+      Object.entries(tabPanels).forEach(([key, panel]) => {
+        if (!panel) return;
+        panel.classList.toggle('hidden', key !== tabKey);
+      });
+    }
+
+    tabButtons.forEach(btn => btn.addEventListener('click', () => activateTab(btn.dataset.tab)));
+    activateTab('overview');
+
+    if (buildingNameInput && buildingNameInput.value) {
+      const existing = buildings.find(b => (b.dataset.building || '') === buildingNameInput.value);
+      if (existing) setSelectedBuilding(existing);
+    } else if (buildings.length) {
+      setSelectedBuilding(buildings[0]);
+    }
+
+    filterBuildings();
+  </script>
+</body>
+</html>
