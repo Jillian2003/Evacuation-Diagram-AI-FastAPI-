@@ -1,7 +1,34 @@
 # Evacuation Diagram AI (FastAPI)
 
-Upload an evacuation map image, run a vision-based checklist analysis, compute a risk score, and generate a PDF report.
+A secure FastAPI web application that analyzes evacuation diagrams and helps users review building safety elements. Upload an image or PDF, and the application uses AI vision to identify whether key evacuation features are present, uncertain, or missing.
 
+## Project Overview
+
+Evacuation Diagram AI was designed to transform a visual evacuation map into a structured assessment. The system calculates a risk score, produces compliance-oriented notes, saves the analysis, and generates a downloadable PDF report.
+
+The application is suitable for demonstration and research in AI-assisted building safety analysis. Its results are screening and review aids; they do not replace qualified fire, safety, accessibility, or code inspections.
+
+### Key Features
+
+- Secure login and role-based access control
+- Image and PDF upload with file validation and size limits
+- AI vision analysis of emergency evacuation features
+- Risk and compliance scoring
+- Plain-language deficiency notes
+- PDF report generation
+- Saved analysis history and re-analysis support
+- Protection for sensitive analyses and private uploads/reports
+- Optional ClamAV malware scanning
+- CSRF protection, security headers, rate limiting, and audit logging
+
+### Analysis Workflow
+
+1. A user signs in and creates a new analysis.
+2. The application validates and saves an evacuation diagram image or PDF.
+3. AI vision evaluates items such as primary routes, assembly points, accessible routes, extinguishers, alarms, first aid equipment, AEDs, and labels.
+4. The risk engine assigns penalties and calculates an overall risk score.
+5. The compliance engine generates clear deficiency notes.
+6. A PDF report is generated and the result is saved in analysis history.
 ## Screenshots
 
 ### Login
